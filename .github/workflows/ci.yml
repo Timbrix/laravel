@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  laravel:
+    name: Laravel ${{ matrix.laravel }} (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Laravel 10 y 11 ya no reciben parches de seguridad y Composer
+          # bloquea instalarlos. Solo para probar el paquete en esas versiones,
+          # se ignoran los avisos de los paquetes que lo impiden, uno por uno.
+          - { laravel: "10", testbench: "8", php: "8.1", ignore-advisories: '["laravel/framework","nesbot/carbon"]' }
+          - { laravel: "11", testbench: "9", php: "8.2", ignore-advisories: '["laravel/framework"]' }
+          - { laravel: "12", testbench: "10", php: "8.3" }
+          - { laravel: "13", testbench: "11", php: "8.3" }
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          tools: composer
+
+      - name: Get Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-laravel-${{ matrix.laravel }}-${{ hashFiles('composer.json') }}
+          restore-keys: composer-laravel-${{ matrix.laravel }}-
+
+      - name: Validate composer.json
+        run: composer validate --strict
+
+      - name: Ignore advisories of unsupported Laravel versions
+        if: matrix.ignore-advisories != ''
+        run: composer config --json policy.advisories.ignore '${{ matrix.ignore-advisories }}'
+
+      - name: Pin Laravel and Testbench
+        run: composer require "laravel/framework:^${{ matrix.laravel }}" "orchestra/testbench:^${{ matrix.testbench }}" --dev --no-update --no-interaction
+
+      - name: Install dependencies
+        run: composer update --prefer-dist --no-progress --with-all-dependencies
+
+      - name: Run tests
+        run: composer test
+
+      - name: Run static analysis
+        run: composer analyse
+
+      - name: Check code style
+        run: composer cs

@@ -1,0 +1,25 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: max
+    paths:
+        - src
+        - config
+        - tests
+    # CI corre este análisis con larastan 2 (Laravel 10) y larastan 3 (Laravel 11
+    # a 13). Algunas reglas existen solo en una de las dos, así que un ignore que
+    # no aplica en una versión no es error.
+    reportUnmatchedIgnoredErrors: false
+    ignoreErrors:
+        # TestResponse es genérico desde Laravel 11; en Laravel 10 no lo es.
+        -
+            identifier: missingType.generics
+            path: tests/Webhooks/WebhookTestCase.php
+        # config/timbrix.php es un archivo de config (Laravel lo carga con mergeConfigFrom),
+        # y Secret::fromEnv solo se llama desde ahí.
+        -
+            identifier: larastan.noEnvCallsOutsideOfConfig
+            paths:
+                - config/timbrix.php
+                - src/Support/Secret.php
